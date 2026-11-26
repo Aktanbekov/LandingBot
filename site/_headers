@@ -1,0 +1,6 @@
+# Cloudflare Pages: картинки и иконки кэшируются на неделю (быстрее повторные визиты на 4G).
+# index.html не кэшируем надолго — правки видны сразу.
+/*.png
+  Cache-Control: public, max-age=604800
+/favicon.svg
+  Cache-Control: public, max-age=604800
