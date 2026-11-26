@@ -43,24 +43,41 @@ Tip: in @BotFather, create a **second, test bot** and use its token locally. Onl
 ### Find your ADMIN_CHAT_ID
 Start the bot, send it `/myid`, put that number in `ADMIN_CHAT_ID`, and restart. You must send `/start` to the bot from your own account at least once, because Telegram won't let a bot message someone who has never written to it.
 
-### Deploy (recommended: Railway)
-**Why Railway.** This bot uses polling, so it needs no domain or webhook, only one process that keeps running and a disk for the SQLite file. Railway does both with a few clicks: deploy from GitHub, a volume for `/data`, environment variables, logs. Expect roughly $5/month on the Hobby plan, which includes enough usage for a bot this size (check current pricing). Alternatives: **Fly.io** costs a bit less (~$2–3/month) but you manage it from the command line. A **VPS** (Hetzner, ~€4/month) gives you the most control, but you have to keep the server updated yourself. The same `Dockerfile` works on all three.
+### Deploy: Google Cloud e2-micro (current setup, $0)
+**Why.** The always-free e2-micro VM runs the bot non-stop and keeps `leads.db` on its disk. It runs the same Dockerfile, with no code changes. The trade-off is that you look after the server yourself.
 
-1. Push this folder to a **private** GitHub repo. Check that `.env` and `*.db` are not committed (`git status`).
-2. Railway → New Project → Deploy from GitHub repo → pick the repo.
-3. Service → Settings:
-   - **Root Directory:** `bot`
-   - **Config file path:** `/bot/railway.json`
-4. Service → **Variables:** `BOT_TOKEN`, `ADMIN_CHAT_ID`, `WHATSAPP_LINK`, `CONSULTANT_NAME`. (`DB_PATH=/data/leads.db` is already set in the Dockerfile.)
-5. Attach a **Volume** to the service with mount path **`/data`**. Without a volume, every deploy wipes the database.
-6. Deploy. The logs should show `Start polling`.
+**Free-tier settings** (anything else may cost money): region `us-west1` / `us-central1` / `us-east1`, machine `e2-micro`, disk **Standard persistent disk** up to 30 GB, no snapshot backups, HTTP/HTTPS firewall off. Set a $1 budget alert in Billing.
+
+**First install** (in the VM's browser SSH window):
+```bash
+sudo apt-get update && sudo apt-get install -y docker.io git
+sudo systemctl enable --now docker
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
+# → GitHub repo → Settings → Deploy keys → add it (read-only)
+ssh-keyscan github.com >> ~/.ssh/known_hosts
+git clone git@github.com:Aktanbekov/LandingBot.git
+cd LandingBot/bot
+nano .env   # BOT_TOKEN, ADMIN_CHAT_ID, WHATSAPP_LINK, CONSULTANT_NAME, and DB_PATH=/data/leads.db
+chmod +x deploy.sh && ./deploy.sh
+```
+
+**Update after a `git push`:**
+```bash
+~/LandingBot/bot/deploy.sh
+```
+It pulls the code, rebuilds, restarts, and prints the last log lines. Leads live in `/opt/alto-bot-data` on the VM and survive updates and reboots. The container runs with `--restart unless-stopped`.
+
+**Useful commands on the VM:** `sudo docker logs -f alto-bot` (live log), `sudo docker restart alto-bot`, and `sudo cp /opt/alto-bot-data/leads.db ~/backup.db`.
 
 **Acceptance test:**
 1. Open `t.me/<bot>?start=test_deploy` and fill in the questionnaire. The lead should reach you within seconds, showing `Источник: test_deploy`.
-2. Start again, stop at question 4, and press **Restart** in Railway. When it's back up, continue. The bot should pick up where you stopped.
+2. Start again, stop at question 4, and run `sudo docker restart alto-bot`. Then continue. The bot should pick up where you stopped.
 3. Run `/leads`, `/stats` and `/export` from your account; all three should work. Ask a friend to try `/leads`; they should only see the default reply.
 
-**Backups:** run `/export` once a week and keep the CSV somewhere private. You can also turn on volume backups in Railway.
+**Backups:** run `/export` once a week and keep the CSV somewhere private.
+
+### Alternative: Railway (~$5/month, no server to manage)
+Deploy the GitHub repo with Root Directory `bot` and config file path `/bot/railway.json`. Set the env vars and attach a volume at `/data`. Only one copy of the bot can run per token, so stop the VM container first (`sudo docker rm -f alto-bot`).
 
 ### Change bot texts
 Everything is in `bot/bot.py` in the `тексты` section (`T_WELCOME`, `T_NAME`, … `t_done`). Edit, commit, push, and Railway redeploys automatically.
